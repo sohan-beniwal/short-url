@@ -1,0 +1,30 @@
+# ShortURL
+
+ShortURL turns long URLs into shareable links. Anyone can create a short link; signed-in users can manage their own links and see click counts.
+
+## Run locally
+
+1. Start PostgreSQL and create a database.
+2. In `backend`, copy `.env.example` to `.env`, then set `DATABASE_URL` and a long random `JWT_SECRET`. Set the SMTP values to enable email/password account registration; Google sign-in is optional.
+3. Install and start the backend:
+
+   ```sh
+   cd backend
+   npm install
+   npm run dev
+   ```
+
+   The backend creates its `users` and `urls` tables when it starts.
+4. In a separate terminal, install and start the frontend:
+
+   ```sh
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+   Open the Vite URL (normally `http://localhost:5173`). The dev server proxies `/api` to the backend on port `5000`.
+
+Set `SHORT_URL_BASE_URL` to the public backend origin when deploying, so generated links point to the redirect service. Set `FRONTEND_URL` to the deployed frontend origin for CORS and verification links. For a separate frontend/API deployment, set `VITE_API_URL` to the API base URL ending in `/api`.
+
+Guest links can redirect but are not listed or counted. Signed-in users can pause and reactivate their own links. Visiting a paused or invalid short link opens a branded status page.
