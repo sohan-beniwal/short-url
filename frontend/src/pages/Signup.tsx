@@ -4,17 +4,40 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 
 export default function Signup() {
-  const { signup, loading, error } = useAuth();
+  const { signup, resendVerification, loading, error } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
+  const [canResend, setCanResend] = useState(false);
+  const [loadingAction, setLoadingAction] = useState<"signup" | "resend" | null>(null);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setMessage("");
-    const result = await signup(name, email, password);
-    if (result) setMessage(result.message);
+    setCanResend(false);
+    setLoadingAction("signup");
+    try {
+      const result = await signup(name, email, password);
+      if (result) {
+        setMessage(result.message);
+      } else {
+        setCanResend(true);
+      }
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
+  const resend = async () => {
+    setMessage("");
+    setLoadingAction("resend");
+    try {
+      const result = await resendVerification(email, password);
+      if (result) setMessage(result.message);
+    } finally {
+      setLoadingAction(null);
+    }
   };
 
   return (
@@ -29,8 +52,13 @@ export default function Signup() {
           <label>Password<input type="password" autoComplete="new-password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required /><small>Use at least 8 characters.</small></label>
           {error && <p className="form-error" role="alert">{error}</p>}
           {message && <p className="form-success" role="status">{message}</p>}
+          {canResend && (
+            <button className="button button-quiet button-wide" type="button" onClick={resend} disabled={loading}>
+              {loading && loadingAction === "resend" ? "Sending verification email…" : "Resend verification email"}
+            </button>
+          )}
           <button className="button button-primary button-wide" disabled={loading}>
-            {loading ? "Creating account…" : "Create account"}
+            {loading && loadingAction === "signup" ? "Creating account…" : "Create account"}
           </button>
         </form>
         <p className="auth-footer">Already have an account? <Link to="/login">Log in</Link></p>

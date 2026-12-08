@@ -37,6 +37,45 @@ const registerUser = async (name, email, password) => {
   return result.rows[0];
 };
 
+const resendVerification = async (email, password) => {
+  const result = await executeQuery(
+    `SELECT id, name, email, password, email_verified
+     FROM users
+     WHERE email = $1`,
+    [email],
+  );
+  const user = result.rows[0];
+
+  if (!user || !user.password || !(await bcrypt.compare(password, user.password))) {
+    const error = new Error("Email or password is incorrect");
+    error.status = 401;
+    throw error;
+  }
+
+  if (user.email_verified) {
+    const error = new Error("This email is already verified. You can log in.");
+    error.status = 409;
+    throw error;
+  }
+
+  const verificationToken = randomUUID();
+  const updatedUser = await executeQuery(
+    `UPDATE users
+     SET verification_token = $1
+     WHERE id = $2 AND email_verified = FALSE
+     RETURNING id, name, email, verification_token`,
+    [verificationToken, user.id],
+  );
+
+  if (!updatedUser.rows[0]) {
+    const error = new Error("This email is already verified. You can log in.");
+    error.status = 409;
+    throw error;
+  }
+
+  return updatedUser.rows[0];
+};
+
 const verifyEmail = async (token) => {
   const result = await executeQuery(
     `
@@ -163,6 +202,7 @@ RETURNING *
 
 module.exports = {
   registerUser,
+  resendVerification,
   verifyEmail,
   loginUser,
   googleLogin,

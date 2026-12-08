@@ -1,5 +1,6 @@
 const { Pool } = require("pg");
 require("dotenv").config();
+const { logError } = require("../utils/logger");
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -43,7 +44,10 @@ const executeQuery = async (query, params = []) => {
 
     return result;
   } catch (error) {
-    console.error("Database Query Error:", error.message);
+    logError("database.query_failed", error, {
+      code: error.code,
+      constraint: error.constraint,
+    });
 
     throw error;
   }

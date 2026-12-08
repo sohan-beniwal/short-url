@@ -4,9 +4,10 @@ const {
   googleLogin,
   loginUser,
   registerUser,
+  resendVerification,
   verifyEmail,
 } = require("../auth/authenticate");
-const { executeQuery } = require("../config/database-connection");
+const { logError } = require("../utils/logger");
 
 const router = express.Router();
 
@@ -20,36 +21,53 @@ const assertEmailConfigured = () => {
   ];
 
   if (requiredSettings.some((setting) => !process.env[setting])) {
-    const error = new Error("Email verification is not configured on the server");
+    const error = new Error(
+      "Email verification is not configured on the server",
+    );
     error.status = 503;
+    logError("auth.email_configuration_missing", error);
     throw error;
   }
 };
 
-const sendVerificationEmail = async (user, token) => {
-  const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT),
-    secure: Number(process.env.SMTP_PORT) === 465,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
-  const verificationUrl = new URL(
-    `/verify-email?token=${encodeURIComponent(token)}`,
-    process.env.FRONTEND_URL || "http://localhost:5173",
-  );
+const resendVerificationEmail = async (email, password) => {
+  const user = await resendVerification(email, password);
+  await sendVerificationEmail(user, user.verification_token);
+};
 
+const sendVerificationEmail = async (user, token) => {
   try {
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT),
+      secure: Number(process.env.SMTP_PORT) === 465,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASSWORD,
+      },
+    });
+    const verificationUrl = new URL(
+      `/verify-email?token=${encodeURIComponent(token)}`,
+      process.env.FRONTEND_URL || "http://localhost:5173",
+    );
     await transporter.sendMail({
       from: process.env.EMAIL_FROM,
       to: user.email,
       subject: "Verify your ShortURL account",
       text: `Verify your email address: ${verificationUrl.toString()}`,
     });
-  } catch {
-    const error = new Error("Could not send the verification email. Please try again later.");
+  } catch (cause) {
+    logError("auth.verification_email_send_failed", cause, {
+      smtpHost: process.env.SMTP_HOST,
+      smtpPort: Number(process.env.SMTP_PORT),
+    });
+    const error = new Error(
+      "Your account is saved, but we couldn't send the verification email. Please retry sending it.",
+      { cause },
+    );
     error.status = 502;
     throw error;
   }
@@ -66,7 +84,8 @@ router.post("/signup", async (req, res) => {
     password.length < 8
   ) {
     return res.status(400).json({
-      message: "Enter a name, a valid email address, and a password of at least 8 characters",
+      message:
+        "Enter a name, a valid email address, and a password of at least 8 characters",
     });
   }
 
@@ -76,25 +95,62 @@ router.post("/signup", async (req, res) => {
     return res.status(error.status).json({ message: error.message });
   }
 
-  let user;
   try {
-    user = await registerUser(name.trim(), email.trim().toLowerCase(), password);
-    try {
-      await sendVerificationEmail(user, user.verification_token);
-    } catch (emailError) {
-      await executeQuery("DELETE FROM users WHERE id = $1", [user.id]);
-      throw emailError;
-    }
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await registerUser(name.trim(), normalizedEmail, password);
+    await sendVerificationEmail(user, user.verification_token);
     return res.status(201).json({
       message: "Check your email for a verification link",
     });
   } catch (error) {
     if (error.code === "23505") {
-      return res.status(409).json({ message: "An account with this email already exists" });
+      return res.status(409).json({
+        message:
+          "An account with this email already exists. If it is unverified, use Resend verification email.",
+      });
     }
-    if (!error.status) console.error("Account creation failed:", error.message);
+    if (error.status !== 502 && !error.status) {
+      logError("auth.signup_failed", error, { requestId: req.id });
+    }
     return res.status(error.status || 500).json({
-      message: error.status ? error.message : "Unable to create your account",
+      message: error.status
+        ? error.message
+        : "Unable to create your account. Please try again.",
+    });
+  }
+});
+
+router.post("/resend-verification", async (req, res) => {
+  const { email, password } = req.body || {};
+  if (
+    typeof email !== "string" ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    typeof password !== "string" ||
+    password.length < 8
+  ) {
+    return res
+      .status(400)
+      .json({ message: "Enter a valid email and its password" });
+  }
+
+  try {
+    assertEmailConfigured();
+    await resendVerificationEmail(email.trim().toLowerCase(), password);
+    return res.json({
+      message:
+        "A new verification email has been sent. Check your inbox and spam folder.",
+    });
+  } catch (error) {
+    if (error.status === 401 || error.status === 409) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    if (error.status !== 502 && !error.status) {
+      logError("auth.resend_verification_failed", error, { requestId: req.id });
+    }
+    return res.status(error.status || 500).json({
+      message: error.status
+        ? error.message
+        : "Unable to resend the verification email. Please try again.",
     });
   }
 });
@@ -106,10 +162,13 @@ router.get("/verify-email", async (req, res) => {
 
   try {
     const user = await verifyEmail(req.query.token);
-    if (!user) return res.status(400).json({ message: "Invalid or expired verification link" });
+    if (!user)
+      return res
+        .status(400)
+        .json({ message: "Invalid or expired verification link" });
     return res.json({ message: "Email verified successfully" });
   } catch (error) {
-    console.error("Email verification failed:", error.message);
+    logError("auth.email_verification_failed", error, { requestId: req.id });
     return res.status(500).json({ message: "Unable to verify email" });
   }
 });
@@ -124,7 +183,8 @@ router.post("/login", async (req, res) => {
     const result = await loginUser(email.trim().toLowerCase(), password);
     return res.json(result);
   } catch (error) {
-    if (!error.status) console.error("Login failed:", error.message);
+    if (!error.status)
+      logError("auth.login_failed", error, { requestId: req.id });
     return res.status(error.status || 500).json({
       message: error.status ? error.message : "Unable to log in",
     });
@@ -140,7 +200,8 @@ router.post("/google", async (req, res) => {
     const result = await googleLogin(req.body.token);
     return res.json(result);
   } catch (error) {
-    if (!error.status) console.error("Google sign in failed:", error.message);
+    if (!error.status)
+      logError("auth.google_signin_failed", error, { requestId: req.id });
     return res.status(error.status || 500).json({
       message: error.status ? error.message : "Unable to sign in with Google",
     });

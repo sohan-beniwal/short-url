@@ -7,10 +7,11 @@ type AuthResponse = {
   user: { id: number; name: string; email: string };
 };
 
-const getErrorMessage = (error: unknown, fallback: string) =>
-  axios.isAxiosError<{ message?: string }>(error)
-    ? error.response?.data?.message || fallback
-    : fallback;
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (!axios.isAxiosError<{ message?: string }>(error)) return fallback;
+
+  return error.response?.data?.message || fallback;
+};
 
 export const useAuth = () => {
   const [loading, setLoading] = useState(false);
@@ -34,6 +35,23 @@ export const useAuth = () => {
     }
   };
 
+  const resendVerification = async (email: string, password: string) => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await client.post<{ message: string }>(
+        "/auth/resend-verification",
+        { email, password },
+      );
+      return response.data;
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, "Unable to resend verification email."));
+      return undefined;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const login = async (email: string, password: string) => {
     setLoading(true);
     setError("");
@@ -49,5 +67,5 @@ export const useAuth = () => {
     }
   };
 
-  return { signup, login, loading, error };
+  return { signup, resendVerification, login, loading, error };
 };

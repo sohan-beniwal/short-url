@@ -28,3 +28,7 @@ ShortURL turns long URLs into shareable links. Anyone can create a short link; s
 Set `SHORT_URL_BASE_URL` to the public backend origin when deploying, so generated links point to the redirect service. Set `FRONTEND_URL` to the deployed frontend origin for CORS and verification links. For a separate frontend/API deployment, set `VITE_API_URL` to the API base URL ending in `/api`.
 
 Guest links can redirect but are not listed or counted. Signed-in users can pause and reactivate their own links. Visiting a paused or invalid short link opens a branded status page.
+
+Email signup requires the SMTP settings above. If verification email delivery fails, the pending account is retained; use the resend-verification action to send another message. Duplicate signup requests do not send email. Every `/api` request is logged as a structured JSON line with its timestamp, request ID, method, path, status, duration, and sanitized error details when it fails. Server-error responses include an `X-Request-Id` to correlate a report with backend logs. Request bodies, passwords, and verification-token query strings are not logged.
+
+Use `GET /api/health` to check that the deployed API is reachable.
