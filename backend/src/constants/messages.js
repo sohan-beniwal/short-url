@@ -1,0 +1,52 @@
+module.exports = Object.freeze({
+  INTERNAL_SERVER_ERROR: "Internal server error",
+  AUTH: Object.freeze({
+    EMAIL_ALREADY_VERIFIED: "This email is already verified. You can log in.",
+    EMAIL_NOT_VERIFIED: "Email not verified",
+    EMAIL_OR_PASSWORD_INCORRECT: "Email or password is incorrect",
+    EMAIL_VERIFICATION_NOT_CONFIGURED: "Email verification is not configured on the server",
+    EMAIL_VERIFICATION_FAILED: "Unable to verify email",
+    EMAIL_VERIFIED: "Email verified successfully",
+    GOOGLE_CREDENTIAL_REQUIRED: "Google credential is required",
+    GOOGLE_EMAIL_NOT_VERIFIED: "Google account email is not verified",
+    GOOGLE_LOGIN_FAILED: "Unable to sign in with Google",
+    INVALID_AUTHORIZATION_HEADER: "Invalid authorization header",
+    INVALID_EMAIL_OR_PASSWORD: "Invalid email or password",
+    INVALID_GOOGLE_CREDENTIAL: "Invalid Google credential",
+    INVALID_OR_EXPIRED_TOKEN: "Invalid or expired token",
+    INVALID_VERIFICATION_LINK: "Invalid or expired verification link",
+    JWT_SECRET_NOT_CONFIGURED: "JWT_SECRET is not configured",
+    LOGIN_FIELDS_REQUIRED: "Email and password are required",
+    LOGIN_FAILED: "Unable to log in",
+    RESEND_VALIDATION: "Enter a valid email and its password",
+    RESEND_SUCCESS: "A new verification email has been sent. Check your inbox and spam folder.",
+    RESEND_FAILED: "Unable to resend the verification email. Please try again.",
+    SIGN_IN_TO_MANAGE_LINKS: "Sign in to manage your links",
+    SIGNUP_EMAIL_EXISTS:
+      "An account with this email already exists. If it is unverified, use Resend verification email.",
+    SIGNUP_FAILED: "Unable to create your account. Please try again.",
+    SIGNUP_SUCCESS: "Check your email for a verification link",
+    SIGNUP_VALIDATION:
+      "Enter a name, a valid email address, and a password of at least 8 characters",
+    VERIFICATION_EMAIL_SEND_FAILED:
+      "Your account is saved, but we couldn't send the verification email. Please retry sending it.",
+    VERIFICATION_TOKEN_REQUIRED: "Verification token is required",
+  }),
+  LINKS: Object.freeze({
+    CREATE_FAILED: "Unable to create the short link",
+    CUSTOM_CODE_FORMAT:
+      "Custom codes must be 1–16 characters and use only letters, numbers, hyphens, or underscores",
+    CUSTOM_CODE_TAKEN: "That custom short code is already taken",
+    HTTP_ONLY: "Only HTTP and HTTPS links can be shortened",
+    INVALID_URL: "Enter a valid URL starting with http:// or https://",
+    IS_ACTIVE_BOOLEAN: "isActive must be a boolean",
+    LINK_NOT_FOUND: "Link not found",
+    LOAD_FAILED: "Unable to load your links",
+    SIGN_IN_TO_CHOOSE_CUSTOM_CODE: "Sign in to choose a custom short code",
+    UNIQUE_CODE_FAILURE: "Unable to generate a unique short link. Please try again.",
+    UPDATE_FAILED: "Unable to update this link",
+  }),
+  REDIRECT: Object.freeze({
+    OPEN_FAILED: "Unable to open this short link",
+  }),
+});

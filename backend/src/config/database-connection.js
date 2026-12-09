@@ -1,6 +1,7 @@
 const { Pool } = require("pg");
 require("dotenv").config();
 const { logError } = require("../utils/logger");
+const QUERIES = require("../queries");
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -11,49 +12,57 @@ const pool = new Pool({
 });
 
 const initializeDatabase = async () => {
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS users (
-      id SERIAL PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      password TEXT,
-      verification_token TEXT,
-      google_id TEXT,
-      provider TEXT NOT NULL DEFAULT 'email',
-      email_verified BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
+  await executeTransaction(async (query) => {
+    await query(QUERIES.CREATE_USERS_TABLE);
+    await query(QUERIES.CREATE_URLS_TABLE);
+    await query(QUERIES.CREATE_URLS_USER_INDEX);
+  });
+};
 
-    CREATE TABLE IF NOT EXISTS urls (
-      id SERIAL PRIMARY KEY,
-      short_code VARCHAR(16) NOT NULL UNIQUE,
-      original_url TEXT NOT NULL,
-      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-      clicks INTEGER NOT NULL DEFAULT 0,
-      is_active BOOLEAN NOT NULL DEFAULT TRUE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-
-    CREATE INDEX IF NOT EXISTS urls_user_id_idx ON urls(user_id);
-  `);
+const logDatabaseError = (context, error) => {
+  logError(context, error, {
+    code: error.code,
+    constraint: error.constraint,
+  });
 };
 
 const executeQuery = async (query, params = []) => {
   try {
-    const result = await pool.query(query, params);
+    return await pool.query(query, params);
+  } catch (error) {
+    logDatabaseError("database.query_failed", error);
+    throw error;
+  }
+};
 
+const executeTransaction = async (operation) => {
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query(QUERIES.BEGIN_TRANSACTION);
+    const result = await operation((query, params = []) => client.query(query, params));
+    await client.query(QUERIES.COMMIT_TRANSACTION);
     return result;
   } catch (error) {
-    logError("database.query_failed", error, {
-      code: error.code,
-      constraint: error.constraint,
-    });
+    if (client) {
+      try {
+        await client.query(QUERIES.ROLLBACK_TRANSACTION);
+      } catch (rollbackError) {
+        logDatabaseError("database.rollback_failed", rollbackError);
+      }
+    }
 
+    if (!Number.isInteger(error?.status)) {
+      logDatabaseError("database.transaction_failed", error);
+    }
     throw error;
+  } finally {
+    if (client) client.release();
   }
 };
 
 module.exports = {
   executeQuery,
+  executeTransaction,
   initializeDatabase,
 };

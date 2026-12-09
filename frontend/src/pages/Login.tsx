@@ -2,8 +2,9 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { GoogleLogin } from "@react-oauth/google";
-import axios from "axios";
 import client from "../api/client";
+import { getApiErrorMessage } from "../api/errors";
+import { ERROR_MESSAGES } from "../constants/messages";
 import { useAuth } from "../hooks/useAuth";
 
 export default function Login() {
@@ -44,7 +45,7 @@ export default function Login() {
               <GoogleLogin
                 onSuccess={async (response) => {
                   if (!response.credential) {
-                    setGoogleError("Google did not return a credential.");
+                    setGoogleError(ERROR_MESSAGES.auth.googleCredentialMissing);
                     return;
                   }
                   try {
@@ -54,13 +55,11 @@ export default function Login() {
                     navigate("/");
                   } catch (requestError) {
                     setGoogleError(
-                      axios.isAxiosError<{ message?: string }>(requestError)
-                        ? requestError.response?.data?.message || "Google sign in failed. Please try again."
-                        : "Google sign in failed. Please try again.",
+                      getApiErrorMessage(requestError, ERROR_MESSAGES.auth.googleSignInFailed),
                     );
                   }
                 }}
-                onError={() => setGoogleError("Google sign in failed. Please try again.")}
+                onError={() => setGoogleError(ERROR_MESSAGES.auth.googleSignInFailed)}
               />
             </div>
             {googleError && <p className="form-error" role="alert">{googleError}</p>}

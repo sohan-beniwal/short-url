@@ -1,16 +1,11 @@
 import { useState } from "react";
-import axios from "axios";
 import client from "../api/client";
+import { getApiErrorMessage } from "../api/errors";
+import { ERROR_MESSAGES } from "../constants/messages";
 
 type AuthResponse = {
   token: string;
   user: { id: number; name: string; email: string };
-};
-
-const getErrorMessage = (error: unknown, fallback: string) => {
-  if (!axios.isAxiosError<{ message?: string }>(error)) return fallback;
-
-  return error.response?.data?.message || fallback;
 };
 
 export const useAuth = () => {
@@ -28,7 +23,7 @@ export const useAuth = () => {
       });
       return response.data;
     } catch (requestError) {
-      setError(getErrorMessage(requestError, "Signup failed. Please try again."));
+      setError(getApiErrorMessage(requestError, ERROR_MESSAGES.auth.signupFailed));
       return undefined;
     } finally {
       setLoading(false);
@@ -45,7 +40,7 @@ export const useAuth = () => {
       );
       return response.data;
     } catch (requestError) {
-      setError(getErrorMessage(requestError, "Unable to resend verification email."));
+      setError(getApiErrorMessage(requestError, ERROR_MESSAGES.auth.resendVerificationFailed));
       return undefined;
     } finally {
       setLoading(false);
@@ -60,7 +55,7 @@ export const useAuth = () => {
       localStorage.setItem("token", response.data.token);
       return response.data;
     } catch (requestError) {
-      setError(getErrorMessage(requestError, "Login failed. Please try again."));
+      setError(getApiErrorMessage(requestError, ERROR_MESSAGES.auth.loginFailed));
       return undefined;
     } finally {
       setLoading(false);

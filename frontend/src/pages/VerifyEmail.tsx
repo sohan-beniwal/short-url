@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import axios from "axios";
 import client from "../api/client";
+import { getApiErrorMessage } from "../api/errors";
+import { ERROR_MESSAGES, STATUS_MESSAGES } from "../constants/messages";
 
 export default function VerifyEmail() {
   const [params] = useSearchParams();
   const token = params.get("token");
-  const [message, setMessage] = useState(
-    token ? "Verifying your email…" : "This verification link is missing its token.",
+  const [message, setMessage] = useState<string>(
+    token ? STATUS_MESSAGES.verifyingEmail : STATUS_MESSAGES.verificationMissingToken,
   );
   const [failed, setFailed] = useState(!token);
   const verificationStarted = useRef(false);
@@ -19,11 +20,7 @@ export default function VerifyEmail() {
     client.get<{ message: string }>("/auth/verify-email", { params: { token } })
       .then((response) => setMessage(response.data.message))
       .catch((error: unknown) => {
-        setMessage(
-          axios.isAxiosError<{ message?: string }>(error)
-            ? error.response?.data?.message || "Email verification failed. Please request a new link."
-            : "Email verification failed. Please request a new link.",
-        );
+        setMessage(getApiErrorMessage(error, ERROR_MESSAGES.auth.verificationFailed));
         setFailed(true);
       });
   }, [token]);

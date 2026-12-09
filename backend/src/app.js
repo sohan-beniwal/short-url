@@ -6,6 +6,7 @@ const shortUrlRoute = require("./routes/shorturl");
 const authRoute = require("./routes/auth");
 const redirectRoute = require("./routes/redirect");
 const { logError, logApiRequest } = require("./utils/logger");
+const MESSAGES = require("./constants/messages");
 
 const app = express();
 const allowedOrigins = new Set(
@@ -78,7 +79,7 @@ app.use((error, req, res, next) => {
   }
 
   return res.status(statusCode).json({
-    message: statusCode >= 500 ? "Internal server error" : error.message,
+    message: statusCode >= 500 ? MESSAGES.INTERNAL_SERVER_ERROR : error.message,
   });
 });
 

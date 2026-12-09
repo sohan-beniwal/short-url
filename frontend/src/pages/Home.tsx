@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import QRCode from "qrcode";
+import { ERROR_MESSAGES } from "../constants/messages";
 import client from "../api/client";
 import { useShortUrl } from "../hooks/useShortUrl";
 
@@ -24,7 +25,7 @@ const addBrandMarkToQr = (dataUrl: string) =>
       const context = canvas.getContext("2d");
 
       if (!context) {
-        reject(new Error("Unable to prepare the branded QR code"));
+        reject(new Error(ERROR_MESSAGES.qr.prepareFailed));
         return;
       }
 
@@ -61,7 +62,7 @@ const addBrandMarkToQr = (dataUrl: string) =>
 
       resolve(canvas.toDataURL("image/png"));
     };
-    image.onerror = () => reject(new Error("Unable to load the QR code image"));
+    image.onerror = () => reject(new Error(ERROR_MESSAGES.qr.imageLoadFailed));
     image.src = dataUrl;
   });
 
@@ -96,7 +97,7 @@ export default function Home() {
       setLinks(response.data);
       setLinksError("");
     } catch {
-      setLinksError("Your links could not be loaded. Please sign in again.");
+      setLinksError(ERROR_MESSAGES.links.loadFailed);
     }
   }, []);
 
@@ -110,7 +111,7 @@ export default function Home() {
           setLinksError("");
         })
         .catch(() => {
-          if (active) setLinksError("Your links could not be loaded. Please sign in again.");
+          if (active) setLinksError(ERROR_MESSAGES.links.loadFailed);
         });
     }
     const handleAuthChange = () => {
@@ -149,7 +150,7 @@ export default function Home() {
         current.map((item) => item.id === link.id ? { ...item, isActive: !item.isActive } : item),
       );
     } catch {
-      setLinksError("That link could not be updated. Please try again.");
+      setLinksError(ERROR_MESSAGES.links.updateFailed);
     }
   };
 
@@ -176,7 +177,7 @@ export default function Home() {
       const dataUrl = await addBrandMarkToQr(qrDataUrl);
       setQrCode({ shortCode: link.shortCode, shortUrl: link.shortUrl, dataUrl });
     } catch {
-      setQrError("Could not generate a QR code. Please try again.");
+      setQrError(ERROR_MESSAGES.qr.generateFailed);
     }
   };
 

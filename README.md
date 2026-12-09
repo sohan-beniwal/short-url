@@ -32,3 +32,7 @@ Guest links can redirect but are not listed or counted. Signed-in users can paus
 Email signup requires the SMTP settings above. If verification email delivery fails, the pending account is retained; use the resend-verification action to send another message. Duplicate signup requests do not send email. Every `/api` request is logged as a structured JSON line with its timestamp, request ID, method, path, status, duration, and sanitized error details when it fails. Server-error responses include an `X-Request-Id` to correlate a report with backend logs. Request bodies, passwords, and verification-token query strings are not logged.
 
 Use `GET /api/health` to check that the deployed API is reachable.
+
+## Code organization
+
+Backend SQL statements are named in `backend/src/queries.js`. Backend API messages and frontend fallback messages live in their respective constants files. Use `executeQuery` for a single statement and `executeTransaction` when multiple database operations must commit or roll back together. Keep external operations such as sending email outside database transactions.

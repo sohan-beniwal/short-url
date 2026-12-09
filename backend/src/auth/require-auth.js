@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const MESSAGES = require("../constants/messages");
 
 const getUserFromRequest = (req) => {
   const authorization = req.get("authorization");
@@ -8,7 +9,7 @@ const getUserFromRequest = (req) => {
   const [scheme, token] = authorization.split(" ");
 
   if (scheme !== "Bearer" || !token) {
-    const error = new Error("Invalid authorization header");
+    const error = new Error(MESSAGES.AUTH.INVALID_AUTHORIZATION_HEADER);
     error.status = 401;
     throw error;
   }
@@ -17,7 +18,7 @@ const getUserFromRequest = (req) => {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
     return { id: payload.id };
   } catch {
-    const error = new Error("Invalid or expired token");
+    const error = new Error(MESSAGES.AUTH.INVALID_OR_EXPIRED_TOKEN);
     error.status = 401;
     throw error;
   }
@@ -35,7 +36,7 @@ const optionalAuth = (req, res, next) => {
 const requireAuth = (req, res, next) => {
   optionalAuth(req, res, () => {
     if (!req.user) {
-      return res.status(401).json({ message: "Sign in to manage your links" });
+      return res.status(401).json({ message: MESSAGES.AUTH.SIGN_IN_TO_MANAGE_LINKS });
     }
 
     next();

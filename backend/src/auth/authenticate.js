@@ -2,13 +2,15 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const { OAuth2Client } = require("google-auth-library");
 const { randomUUID } = require("crypto");
-const { executeQuery } = require("../config/database-connection");
+const { executeQuery, executeTransaction } = require("../config/database-connection");
+const MESSAGES = require("../constants/messages");
+const QUERIES = require("../queries");
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const generateToken = (user) => {
   if (!process.env.JWT_SECRET) {
-    throw new Error("JWT_SECRET is not configured");
+    throw new Error(MESSAGES.AUTH.JWT_SECRET_NOT_CONFIGURED);
   }
 
   return jwt.sign(
@@ -30,7 +32,7 @@ const registerUser = async (name, email, password) => {
   const verificationToken = randomUUID();
 
   const result = await executeQuery(
-    `INSERT INTO users(name,email,password,verification_token) VALUES($1,$2,$3,$4) RETURNING *`,
+    QUERIES.INSERT_USER,
     [name, email, hashedPassword, verificationToken],
   );
 
@@ -38,84 +40,56 @@ const registerUser = async (name, email, password) => {
 };
 
 const resendVerification = async (email, password) => {
-  const result = await executeQuery(
-    `SELECT id, name, email, password, email_verified
-     FROM users
-     WHERE email = $1`,
-    [email],
-  );
-  const user = result.rows[0];
+  return executeTransaction(async (query) => {
+    const result = await query(QUERIES.FIND_USER_CREDENTIALS_BY_EMAIL_FOR_UPDATE, [email]);
+    const user = result.rows[0];
 
-  if (!user || !user.password || !(await bcrypt.compare(password, user.password))) {
-    const error = new Error("Email or password is incorrect");
-    error.status = 401;
-    throw error;
-  }
+    if (!user || !user.password || !(await bcrypt.compare(password, user.password))) {
+      const error = new Error(MESSAGES.AUTH.EMAIL_OR_PASSWORD_INCORRECT);
+      error.status = 401;
+      throw error;
+    }
 
-  if (user.email_verified) {
-    const error = new Error("This email is already verified. You can log in.");
-    error.status = 409;
-    throw error;
-  }
+    if (user.email_verified) {
+      const error = new Error(MESSAGES.AUTH.EMAIL_ALREADY_VERIFIED);
+      error.status = 409;
+      throw error;
+    }
 
-  const verificationToken = randomUUID();
-  const updatedUser = await executeQuery(
-    `UPDATE users
-     SET verification_token = $1
-     WHERE id = $2 AND email_verified = FALSE
-     RETURNING id, name, email, verification_token`,
-    [verificationToken, user.id],
-  );
+    const verificationToken = randomUUID();
+    const updatedUser = await query(QUERIES.UPDATE_VERIFICATION_TOKEN_FOR_USER, [
+      verificationToken,
+      user.id,
+    ]);
 
-  if (!updatedUser.rows[0]) {
-    const error = new Error("This email is already verified. You can log in.");
-    error.status = 409;
-    throw error;
-  }
+    if (!updatedUser.rows[0]) {
+      const error = new Error(MESSAGES.AUTH.EMAIL_ALREADY_VERIFIED);
+      error.status = 409;
+      throw error;
+    }
 
-  return updatedUser.rows[0];
+    return updatedUser.rows[0];
+  });
 };
 
 const verifyEmail = async (token) => {
-  const result = await executeQuery(
-    `
-UPDATE users
-
-SET
-email_verified=true,
-verification_token=null
-
-WHERE verification_token=$1
-
-RETURNING *
-`,
-
-    [token],
-  );
+  const result = await executeQuery(QUERIES.VERIFY_USER_BY_TOKEN, [token]);
 
   return result.rows[0];
 };
 
 const loginUser = async (email, password) => {
-  const result = await executeQuery(
-    `
-SELECT *
-FROM users
-WHERE email=$1
-`,
-
-    [email],
-  );
+  const result = await executeQuery(QUERIES.FIND_USER_CREDENTIALS_BY_EMAIL, [email]);
 
   const user = result.rows[0];
 
   if (!user || !user.password) {
-    const error = new Error("Invalid email or password");
+    const error = new Error(MESSAGES.AUTH.INVALID_EMAIL_OR_PASSWORD);
     error.status = 401;
     throw error;
   }
   if (!user.email_verified) {
-    const error = new Error("Email not verified");
+    const error = new Error(MESSAGES.AUTH.EMAIL_NOT_VERIFIED);
     error.status = 403;
     throw error;
   }
@@ -123,7 +97,7 @@ WHERE email=$1
   const valid = await bcrypt.compare(password, user.password);
 
   if (!valid) {
-    const error = new Error("Invalid email or password");
+    const error = new Error(MESSAGES.AUTH.INVALID_EMAIL_OR_PASSWORD);
     error.status = 401;
     throw error;
   }
@@ -142,7 +116,7 @@ const googleLogin = async (googleToken) => {
       audience: process.env.GOOGLE_CLIENT_ID,
     });
   } catch {
-    const error = new Error("Invalid Google credential");
+    const error = new Error(MESSAGES.AUTH.INVALID_GOOGLE_CREDENTIAL);
     error.status = 401;
     throw error;
   }
@@ -150,49 +124,15 @@ const googleLogin = async (googleToken) => {
   const payload = ticket.getPayload();
 
   if (!payload?.email || !payload.name || !payload.sub || !payload.email_verified) {
-    const error = new Error("Google account email is not verified");
+    const error = new Error(MESSAGES.AUTH.GOOGLE_EMAIL_NOT_VERIFIED);
     error.status = 401;
     throw error;
   }
 
   const { email, name, sub } = payload;
 
-  let result = await executeQuery(
-    `
-SELECT *
-FROM users
-WHERE email=$1
-`,
-
-    [email],
-  );
-
-  let user = result.rows[0];
-
-  if (!user) {
-    result = await executeQuery(
-      `
-INSERT INTO users
-
-(
-name,
-email,
-google_id,
-provider,
-email_verified
-)
-
-VALUES($1,$2,$3,'google',true)
-
-RETURNING *
-
-`,
-
-      [name, email, sub],
-    );
-
-    user = result.rows[0];
-  }
+  const result = await executeQuery(QUERIES.UPSERT_GOOGLE_USER_BY_EMAIL, [name, email, sub]);
+  const user = result.rows[0];
 
   return {
     user: { id: user.id, name: user.name, email: user.email },

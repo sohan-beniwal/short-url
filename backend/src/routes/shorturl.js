@@ -2,6 +2,8 @@ const crypto = require("crypto");
 const express = require("express");
 const { executeQuery } = require("../config/database-connection");
 const { optionalAuth, requireAuth } = require("../auth/require-auth");
+const MESSAGES = require("../constants/messages");
+const QUERIES = require("../queries");
 
 const router = express.Router();
 
@@ -17,7 +19,7 @@ router.post("/shorturl", optionalAuth, async (req, res) => {
 
   if (customCode !== undefined) {
     if (!req.user) {
-      return res.status(401).json({ message: "Sign in to choose a custom short code" });
+      return res.status(401).json({ message: MESSAGES.LINKS.SIGN_IN_TO_CHOOSE_CUSTOM_CODE });
     }
 
     if (
@@ -26,34 +28,29 @@ router.post("/shorturl", optionalAuth, async (req, res) => {
       customCode.length > 16 ||
       !/^[A-Za-z0-9_-]+$/.test(customCode)
     ) {
-      return res.status(400).json({
-        message: "Custom codes must be 1–16 characters and use only letters, numbers, hyphens, or underscores",
-      });
+      return res.status(400).json({ message: MESSAGES.LINKS.CUSTOM_CODE_FORMAT });
     }
   }
 
   try {
     parsedUrl = new URL(originalUrl);
   } catch {
-    return res.status(400).json({ message: "Enter a valid URL starting with http:// or https://" });
+    return res.status(400).json({ message: MESSAGES.LINKS.INVALID_URL });
   }
 
   if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-    return res.status(400).json({ message: "Only HTTP and HTTPS links can be shortened" });
+    return res.status(400).json({ message: MESSAGES.LINKS.HTTP_ONLY });
   }
 
   try {
     if (customCode !== undefined) {
       const result = await executeQuery(
-        `INSERT INTO urls (short_code, original_url, user_id)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (short_code) DO NOTHING
-         RETURNING short_code`,
+        QUERIES.INSERT_SHORT_URL,
         [customCode, parsedUrl.toString(), req.user.id],
       );
 
       if (!result.rows[0]) {
-        return res.status(409).json({ message: "That custom short code is already taken" });
+        return res.status(409).json({ message: MESSAGES.LINKS.CUSTOM_CODE_TAKEN });
       }
 
       return res.status(201).json({
@@ -65,10 +62,7 @@ router.post("/shorturl", optionalAuth, async (req, res) => {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const code = crypto.randomBytes(6).toString("base64url");
       const result = await executeQuery(
-        `INSERT INTO urls (short_code, original_url, user_id)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (short_code) DO NOTHING
-         RETURNING short_code`,
+        QUERIES.INSERT_SHORT_URL,
         [code, parsedUrl.toString(), req.user?.id || null],
       );
 
@@ -80,20 +74,17 @@ router.post("/shorturl", optionalAuth, async (req, res) => {
       }
     }
 
-    return res.status(503).json({ message: "Unable to generate a unique short link. Please try again." });
+    return res.status(503).json({ message: MESSAGES.LINKS.UNIQUE_CODE_FAILURE });
   } catch (error) {
     console.error("Short URL creation failed:", error.message);
-    return res.status(500).json({ message: "Unable to create the short link" });
+    return res.status(500).json({ message: MESSAGES.LINKS.CREATE_FAILED });
   }
 });
 
 router.get("/shorturl", requireAuth, async (req, res) => {
   try {
     const result = await executeQuery(
-      `SELECT id, short_code, original_url, clicks, is_active, created_at
-       FROM urls
-       WHERE user_id = $1
-       ORDER BY created_at DESC`,
+      QUERIES.FIND_USER_SHORT_URLS,
       [req.user.id],
     );
 
@@ -110,26 +101,23 @@ router.get("/shorturl", requireAuth, async (req, res) => {
     );
   } catch (error) {
     console.error("Loading short URLs failed:", error.message);
-    return res.status(500).json({ message: "Unable to load your links" });
+    return res.status(500).json({ message: MESSAGES.LINKS.LOAD_FAILED });
   }
 });
 
 router.patch("/shorturl/:id", requireAuth, async (req, res) => {
   if (typeof req.body?.isActive !== "boolean") {
-    return res.status(400).json({ message: "isActive must be a boolean" });
+    return res.status(400).json({ message: MESSAGES.LINKS.IS_ACTIVE_BOOLEAN });
   }
 
   try {
     const result = await executeQuery(
-      `UPDATE urls
-       SET is_active = $1
-       WHERE id = $2 AND user_id = $3
-       RETURNING id, is_active`,
+      QUERIES.UPDATE_USER_SHORT_URL_STATUS,
       [req.body.isActive, req.params.id, req.user.id],
     );
 
     if (!result.rows[0]) {
-      return res.status(404).json({ message: "Link not found" });
+      return res.status(404).json({ message: MESSAGES.LINKS.LINK_NOT_FOUND });
     }
 
     return res.json({
@@ -138,7 +126,7 @@ router.patch("/shorturl/:id", requireAuth, async (req, res) => {
     });
   } catch (error) {
     console.error("Updating short URL failed:", error.message);
-    return res.status(500).json({ message: "Unable to update this link" });
+    return res.status(500).json({ message: MESSAGES.LINKS.UPDATE_FAILED });
   }
 });
 

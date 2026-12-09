@@ -1,5 +1,7 @@
 const express = require("express");
 const { executeQuery } = require("../config/database-connection");
+const MESSAGES = require("../constants/messages");
+const QUERIES = require("../queries");
 
 const router = express.Router();
 
@@ -15,17 +17,14 @@ router.get("/:code", async (req, res) => {
 
   try {
     const trackedResult = await executeQuery(
-      `UPDATE urls
-       SET clicks = clicks + 1
-       WHERE short_code = $1 AND is_active = TRUE AND user_id IS NOT NULL
-       RETURNING original_url`,
+      QUERIES.TRACK_ACTIVE_USER_SHORT_URL_CLICK,
       [req.params.code],
     );
 
     if (trackedResult.rows[0]) return res.redirect(302, trackedResult.rows[0].original_url);
 
     const result = await executeQuery(
-      "SELECT original_url, is_active FROM urls WHERE short_code = $1",
+      QUERIES.FIND_SHORT_URL_BY_CODE,
       [req.params.code],
     );
     const link = result.rows[0];
@@ -36,7 +35,7 @@ router.get("/:code", async (req, res) => {
     return res.redirect(302, link.original_url);
   } catch (error) {
     console.error("Short URL redirect failed:", error.message);
-    return res.status(500).send("Unable to open this short link");
+    return res.status(500).send(MESSAGES.REDIRECT.OPEN_FAILED);
   }
 });
 

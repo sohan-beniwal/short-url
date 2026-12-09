@@ -7,6 +7,7 @@ const {
   resendVerification,
   verifyEmail,
 } = require("../auth/authenticate");
+const MESSAGES = require("../constants/messages");
 const { logError } = require("../utils/logger");
 
 const router = express.Router();
@@ -21,9 +22,7 @@ const assertEmailConfigured = () => {
   ];
 
   if (requiredSettings.some((setting) => !process.env[setting])) {
-    const error = new Error(
-      "Email verification is not configured on the server",
-    );
+    const error = new Error(MESSAGES.AUTH.EMAIL_VERIFICATION_NOT_CONFIGURED);
     error.status = 503;
     logError("auth.email_configuration_missing", error);
     throw error;
@@ -64,10 +63,7 @@ const sendVerificationEmail = async (user, token) => {
       smtpHost: process.env.SMTP_HOST,
       smtpPort: Number(process.env.SMTP_PORT),
     });
-    const error = new Error(
-      "Your account is saved, but we couldn't send the verification email. Please retry sending it.",
-      { cause },
-    );
+    const error = new Error(MESSAGES.AUTH.VERIFICATION_EMAIL_SEND_FAILED, { cause });
     error.status = 502;
     throw error;
   }
@@ -83,10 +79,7 @@ router.post("/signup", async (req, res) => {
     typeof password !== "string" ||
     password.length < 8
   ) {
-    return res.status(400).json({
-      message:
-        "Enter a name, a valid email address, and a password of at least 8 characters",
-    });
+    return res.status(400).json({ message: MESSAGES.AUTH.SIGNUP_VALIDATION });
   }
 
   try {
@@ -100,14 +93,11 @@ router.post("/signup", async (req, res) => {
     const user = await registerUser(name.trim(), normalizedEmail, password);
     await sendVerificationEmail(user, user.verification_token);
     return res.status(201).json({
-      message: "Check your email for a verification link",
+      message: MESSAGES.AUTH.SIGNUP_SUCCESS,
     });
   } catch (error) {
     if (error.code === "23505") {
-      return res.status(409).json({
-        message:
-          "An account with this email already exists. If it is unverified, use Resend verification email.",
-      });
+      return res.status(409).json({ message: MESSAGES.AUTH.SIGNUP_EMAIL_EXISTS });
     }
     if (error.status !== 502 && !error.status) {
       logError("auth.signup_failed", error, { requestId: req.id });
@@ -115,7 +105,7 @@ router.post("/signup", async (req, res) => {
     return res.status(error.status || 500).json({
       message: error.status
         ? error.message
-        : "Unable to create your account. Please try again.",
+        : MESSAGES.AUTH.SIGNUP_FAILED,
     });
   }
 });
@@ -128,18 +118,13 @@ router.post("/resend-verification", async (req, res) => {
     typeof password !== "string" ||
     password.length < 8
   ) {
-    return res
-      .status(400)
-      .json({ message: "Enter a valid email and its password" });
+    return res.status(400).json({ message: MESSAGES.AUTH.RESEND_VALIDATION });
   }
 
   try {
     assertEmailConfigured();
     await resendVerificationEmail(email.trim().toLowerCase(), password);
-    return res.json({
-      message:
-        "A new verification email has been sent. Check your inbox and spam folder.",
-    });
+    return res.json({ message: MESSAGES.AUTH.RESEND_SUCCESS });
   } catch (error) {
     if (error.status === 401 || error.status === 409) {
       return res.status(error.status).json({ message: error.message });
@@ -150,14 +135,14 @@ router.post("/resend-verification", async (req, res) => {
     return res.status(error.status || 500).json({
       message: error.status
         ? error.message
-        : "Unable to resend the verification email. Please try again.",
+        : MESSAGES.AUTH.RESEND_FAILED,
     });
   }
 });
 
 router.get("/verify-email", async (req, res) => {
   if (typeof req.query.token !== "string" || !req.query.token) {
-    return res.status(400).json({ message: "Verification token is required" });
+    return res.status(400).json({ message: MESSAGES.AUTH.VERIFICATION_TOKEN_REQUIRED });
   }
 
   try {
@@ -165,18 +150,18 @@ router.get("/verify-email", async (req, res) => {
     if (!user)
       return res
         .status(400)
-        .json({ message: "Invalid or expired verification link" });
-    return res.json({ message: "Email verified successfully" });
+        .json({ message: MESSAGES.AUTH.INVALID_VERIFICATION_LINK });
+    return res.json({ message: MESSAGES.AUTH.EMAIL_VERIFIED });
   } catch (error) {
     logError("auth.email_verification_failed", error, { requestId: req.id });
-    return res.status(500).json({ message: "Unable to verify email" });
+    return res.status(500).json({ message: MESSAGES.AUTH.EMAIL_VERIFICATION_FAILED });
   }
 });
 
 router.post("/login", async (req, res) => {
   const { email, password } = req.body || {};
   if (typeof email !== "string" || typeof password !== "string") {
-    return res.status(400).json({ message: "Email and password are required" });
+    return res.status(400).json({ message: MESSAGES.AUTH.LOGIN_FIELDS_REQUIRED });
   }
 
   try {
@@ -186,14 +171,14 @@ router.post("/login", async (req, res) => {
     if (!error.status)
       logError("auth.login_failed", error, { requestId: req.id });
     return res.status(error.status || 500).json({
-      message: error.status ? error.message : "Unable to log in",
+      message: error.status ? error.message : MESSAGES.AUTH.LOGIN_FAILED,
     });
   }
 });
 
 router.post("/google", async (req, res) => {
   if (typeof req.body?.token !== "string") {
-    return res.status(400).json({ message: "Google credential is required" });
+    return res.status(400).json({ message: MESSAGES.AUTH.GOOGLE_CREDENTIAL_REQUIRED });
   }
 
   try {
@@ -203,7 +188,7 @@ router.post("/google", async (req, res) => {
     if (!error.status)
       logError("auth.google_signin_failed", error, { requestId: req.id });
     return res.status(error.status || 500).json({
-      message: error.status ? error.message : "Unable to sign in with Google",
+      message: error.status ? error.message : MESSAGES.AUTH.GOOGLE_LOGIN_FAILED,
     });
   }
 });
