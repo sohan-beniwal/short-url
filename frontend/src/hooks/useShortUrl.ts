@@ -6,13 +6,13 @@ export const useShortUrl = () => {
   const [error, setError] = useState<string | null>(null);
   const [shortUrl, setShortUrl] = useState("");
 
-  const createShortUrl = async (originalUrl: string) => {
+  const createShortUrl = async (originalUrl: string, customCode?: string) => {
     setLoading(true);
     setError(null);
     setShortUrl("");
 
     try {
-      const response = await client.post("/shorturl", { originalUrl });
+      const response = await client.post("/shorturl", { originalUrl, customCode });
       setShortUrl(response.data.shortUrl);
       return response.data as { shortUrl: string; shortCode: string };
     } catch (requestError) {

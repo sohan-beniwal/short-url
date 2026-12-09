@@ -12,7 +12,25 @@ const makeShortUrl = (req, code) => {
 
 router.post("/shorturl", optionalAuth, async (req, res) => {
   const originalUrl = req.body?.originalUrl;
+  const customCode = req.body?.customCode;
   let parsedUrl;
+
+  if (customCode !== undefined) {
+    if (!req.user) {
+      return res.status(401).json({ message: "Sign in to choose a custom short code" });
+    }
+
+    if (
+      typeof customCode !== "string" ||
+      customCode.length < 1 ||
+      customCode.length > 16 ||
+      !/^[A-Za-z0-9_-]+$/.test(customCode)
+    ) {
+      return res.status(400).json({
+        message: "Custom codes must be 1–16 characters and use only letters, numbers, hyphens, or underscores",
+      });
+    }
+  }
 
   try {
     parsedUrl = new URL(originalUrl);
@@ -25,6 +43,25 @@ router.post("/shorturl", optionalAuth, async (req, res) => {
   }
 
   try {
+    if (customCode !== undefined) {
+      const result = await executeQuery(
+        `INSERT INTO urls (short_code, original_url, user_id)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (short_code) DO NOTHING
+         RETURNING short_code`,
+        [customCode, parsedUrl.toString(), req.user.id],
+      );
+
+      if (!result.rows[0]) {
+        return res.status(409).json({ message: "That custom short code is already taken" });
+      }
+
+      return res.status(201).json({
+        shortUrl: makeShortUrl(req, customCode),
+        shortCode: customCode,
+      });
+    }
+
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const code = crypto.randomBytes(6).toString("base64url");
       const result = await executeQuery(
