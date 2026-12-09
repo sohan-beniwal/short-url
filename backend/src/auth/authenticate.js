@@ -3,6 +3,7 @@ const jwt = require("jsonwebtoken");
 const { OAuth2Client } = require("google-auth-library");
 const { randomUUID } = require("crypto");
 const { executeQuery, executeTransaction } = require("../config/database-connection");
+const ERROR_CODES = require("../constants/error-codes");
 const MESSAGES = require("../constants/messages");
 const QUERIES = require("../queries");
 
@@ -88,17 +89,18 @@ const loginUser = async (email, password) => {
     error.status = 401;
     throw error;
   }
-  if (!user.email_verified) {
-    const error = new Error(MESSAGES.AUTH.EMAIL_NOT_VERIFIED);
-    error.status = 403;
-    throw error;
-  }
-
   const valid = await bcrypt.compare(password, user.password);
 
   if (!valid) {
     const error = new Error(MESSAGES.AUTH.INVALID_EMAIL_OR_PASSWORD);
     error.status = 401;
+    throw error;
+  }
+
+  if (!user.email_verified) {
+    const error = new Error(MESSAGES.AUTH.EMAIL_NOT_VERIFIED);
+    error.status = 403;
+    error.code = ERROR_CODES.EMAIL_NOT_VERIFIED;
     throw error;
   }
 

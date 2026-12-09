@@ -10,12 +10,14 @@ export default function Signup() {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [canResend, setCanResend] = useState(false);
+  const [resendSent, setResendSent] = useState(false);
   const [loadingAction, setLoadingAction] = useState<"signup" | "resend" | null>(null);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setMessage("");
     setCanResend(false);
+    setResendSent(false);
     setLoadingAction("signup");
     try {
       const result = await signup(name, email, password);
@@ -34,7 +36,10 @@ export default function Signup() {
     setLoadingAction("resend");
     try {
       const result = await resendVerification(email, password);
-      if (result) setMessage(result.message);
+      if (result) {
+        setMessage(result.message);
+        setResendSent(true);
+      }
     } finally {
       setLoadingAction(null);
     }
@@ -53,8 +58,18 @@ export default function Signup() {
           {error && <p className="form-error" role="alert">{error}</p>}
           {message && <p className="form-success" role="status">{message}</p>}
           {canResend && (
-            <button className="button button-quiet button-wide" type="button" onClick={resend} disabled={loading}>
-              {loading && loadingAction === "resend" ? "Sending verification email…" : "Resend verification email"}
+            <button
+              className="button button-quiet button-wide"
+              type="button"
+              onClick={resend}
+              disabled={(loading && loadingAction === "resend") || resendSent}
+              aria-busy={loading && loadingAction === "resend"}
+            >
+              {loading && loadingAction === "resend"
+                ? "Sending verification email…"
+                : resendSent
+                  ? "Verification email sent"
+                  : "Resend verification email"}
             </button>
           )}
           <button className="button button-primary button-wide" disabled={loading}>

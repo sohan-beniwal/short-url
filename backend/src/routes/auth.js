@@ -8,6 +8,7 @@ const {
   verifyEmail,
 } = require("../auth/authenticate");
 const MESSAGES = require("../constants/messages");
+const ERROR_CODES = require("../constants/error-codes");
 const { createVerificationEmail } = require("../emails/verification-email");
 const { logError } = require("../utils/logger");
 
@@ -177,6 +178,7 @@ router.post("/login", async (req, res) => {
       logError("auth.login_failed", error, { requestId: req.id });
     return res.status(error.status || 500).json({
       message: error.status ? error.message : MESSAGES.AUTH.LOGIN_FAILED,
+      ...(error.code === ERROR_CODES.EMAIL_NOT_VERIFIED && { code: error.code }),
     });
   }
 });

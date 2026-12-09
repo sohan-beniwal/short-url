@@ -3,6 +3,7 @@ export const ERROR_MESSAGES = {
     googleCredentialMissing: "Google did not return a credential.",
     googleSignInFailed: "Google sign in failed. Please try again.",
     loginFailed: "Login failed. Please try again.",
+    emailNotVerified: "Your email address isn’t verified yet. Resend the verification email to continue.",
     resendVerificationFailed: "Unable to resend verification email.",
     signupFailed: "Signup failed. Please try again.",
     verificationFailed: "Email verification failed. Please request a new link.",
