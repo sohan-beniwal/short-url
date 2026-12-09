@@ -8,6 +8,7 @@ const {
   verifyEmail,
 } = require("../auth/authenticate");
 const MESSAGES = require("../constants/messages");
+const { createVerificationEmail } = require("../emails/verification-email");
 const { logError } = require("../utils/logger");
 
 const router = express.Router();
@@ -52,11 +53,15 @@ const sendVerificationEmail = async (user, token) => {
       `/verify-email?token=${encodeURIComponent(token)}`,
       process.env.FRONTEND_URL || "http://localhost:5173",
     );
+    const email = createVerificationEmail({
+      name: user.name,
+      verificationUrl: verificationUrl.toString(),
+    });
     await transporter.sendMail({
       from: process.env.EMAIL_FROM,
       to: user.email,
-      subject: "Verify your ShortURL account",
-      text: `Verify your email address: ${verificationUrl.toString()}`,
+      replyTo: process.env.EMAIL_REPLY_TO || process.env.EMAIL_FROM,
+      ...email,
     });
   } catch (cause) {
     logError("auth.verification_email_send_failed", cause, {
